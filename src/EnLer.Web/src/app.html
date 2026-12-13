@@ -1,0 +1,690 @@
+<header>
+  <div class="head">
+    <div class="brand">
+      <svg viewBox="0 0 40 40">
+        <rect
+          x="2"
+          y="7"
+          width="24"
+          height="30"
+          rx="6"
+          fill="#b3a3ff"
+          transform="rotate(-9 14 22)"
+        />
+        <rect
+          x="11"
+          y="3"
+          width="26"
+          height="32"
+          rx="6"
+          fill="#6547e6"
+          transform="rotate(8 24 19)"
+        />
+        <path
+          d="M18 13l13 2m-14 4 9 1.5"
+          stroke="white"
+          stroke-width="3"
+          stroke-linecap="round"
+        /></svg
+      >EnLer
+    </div>
+    <nav>
+      @for (pageName of pages; track pageName; let i = $index) {
+        <button [disabled]="busy" [class.on]="page === i" (click)="go(i)">
+          <enler-icon [n]="i === 4 ? 10 : i" />{{ pageName }}
+        </button>
+      }
+    </nav>
+    <div class="row">
+      <b class="lang">Англійська</b><span class="avatar">А</span>
+    </div>
+  </div>
+</header>
+<main>
+  @if (phone) { <install-phone /> }
+  @if (error && !editor.open) {
+    <article role="alert" class="row between">
+      {{ error }} <button class="soft" (click)="retry()">Оновити</button>
+    </article>
+  }
+  @if (!loaded && busy) {
+    <p role="status">Завантаження…</p>
+  }
+  @if (loaded) {
+    @switch (page) {
+      @case (4) {
+        <tutor-settings />
+      }
+      @case (0) {
+        <h1>Привіт, Андрію!</h1>
+        <p>Твій план навчання на сьогодні</p>
+        <div class="grid">
+          <article class="hero">
+            <enler-scene />
+            <div>
+              <span class="label">КАРТКИ • EN → UA</span>
+              <h2>
+                {{
+                  due.length ? "До повторення — " + due.length : "Черга порожня"
+                }}
+              </h2>
+              @if (session) {
+                <p>У сесії залишилося {{ session.remaining.length }} карток</p>
+                <button class="primary" (click)="begin()">
+                  Продовжити сесію
+                </button>
+              } @else if (due.length) {
+                <p>
+                  Приблизно
+                  {{ (due.length + 1 - ((due.length + 1) % 2)) / 2 }} хв
+                </p>
+                <button class="primary" [disabled]="busy" (click)="begin(true)">
+                  Почати повторення <enler-icon [n]="7" />
+                </button>
+              } @else {
+                <p>Зміни напрямок або потренуйся</p>
+                <button class="primary" (click)="go(2)">
+                  До навчання <enler-icon [n]="7" />
+                </button>
+              }
+            </div>
+          </article>
+          <ng-container *ngTemplateOutlet="chart" />
+          <article>
+            <div class="row between">
+              <h2>Мої групи</h2>
+              <button class="link" (click)="go(1)">
+                Усі групи <enler-icon [n]="7" />
+              </button>
+            </div>
+            <p>
+              <small
+                >Прогрес показує частку карток, які зараз не потребують
+                повторення.</small
+              >
+            </p>
+            @for (g of breakdown; track g.id; let i = $index) {
+              <button class="line" (click)="go(1, g.id)">
+                <span
+                  class="icon"
+                  [class.green]="i % 3 === 1"
+                  [class.gold]="i % 3 === 2"
+                  ><enler-icon [n]="4 + (i % 3)"
+                /></span>
+                <div class="grow">
+                  <b>{{ g.name }}</b><small
+                    >Слів · {{ g.count }} &nbsp; У черзі · {{ g.ready }}</small
+                  >
+                </div>
+                <div class="meter track">
+                  <div
+                    class="fill"
+                    [style.width.%]="g.progress"
+                    [style.background]="
+                      ['#8166ea', '#33b59a', '#f2ac49'][i % 3]
+                    "
+                  ></div>
+                </div>
+                <b>{{ g.progress }}%</b><enler-icon [n]="8" />
+              </button>
+            } @empty {
+              <button class="soft space" (click)="editGroup()">
+                Створити групу
+              </button>
+            }
+          </article>
+          <ng-container *ngTemplateOutlet="hardWords" />
+        </div>
+        @if (!phone) { <mobile-panel /> <backup-panel /> }
+      }
+      @case (1) {
+        <div class="row between wrap">
+          <h1>Словник</h1>
+          <div class="row wrap">
+            <button class="soft" (click)="editGroup()">+ Група</button>
+            <button
+              class="soft"
+              [disabled]="!groups.length"
+              (click)="importWords()"
+            >
+              Імпорт
+            </button>
+            <button
+              class="primary"
+              [disabled]="!groups.length"
+              (click)="editWord()"
+            >
+              + Додати
+            </button>
+          </div>
+        </div>
+        <div class="space row wrap">
+          <button [class.primary]="!filter" (click)="filter = 0">Усі</button>
+          @for (g of groups; track g.id) {
+            <button [class.primary]="filter === g.id" (click)="filter = g.id">
+              {{ g.name }}
+            </button>
+          }
+          @if (filter) {
+            <button class="link" (click)="editGroup(filter)">
+              Редагувати групу
+            </button>
+          }
+        </div>
+        <article>
+          <input
+            type="search"
+            aria-label="Пошук"
+            placeholder="Пошук слова або перекладу"
+            [(ngModel)]="query"
+          />
+          @for (w of visible; track w.id) {
+            <button class="line" (click)="editWord(w)">
+              <div class="grow">
+                <b>{{ w.term }}</b><small>{{ w.translation }}</small>
+              </div>
+              <span class="muted">{{ groupLabel(w.groupId) }}</span><enler-icon
+                [n]="8"
+              />
+            </button>
+          } @empty {
+            <p>
+              {{
+                !groups.length
+                  ? "Спочатку створи групу."
+                  : query
+                    ? "За цим запитом
+      слів не знайдено."
+                    : "Додай перше слово до групи."
+              }}
+            </p>
+          }
+        </article>
+      }
+      @case (2) {
+        <h1>Навчання</h1>
+        <div class="row wrap space">
+          @for (
+            name of [
+              "1 · Картки",
+              "2 · Вибір відповіді",
+              "3 · Пропуски",
+              "4 · Власне речення",
+            ];
+            track name;
+            let i = $index
+          ) {
+            <button
+              [class]="level === i + 1 ? 'primary' : 'softChoice'"
+              (click)="level = i + 1; active = false"
+              [disabled]="busy"
+            >
+              {{ name }}
+            </button>
+          }
+        </div>
+        @if (level === 1) {
+          <article class="study">
+            @if (!active) {
+              @if (session; as saved) {
+                <span class="label"
+                  >{{ saved.practice ? "ВІЛЬНА ПРАКТИКА" : "ЗА ГРАФІКОМ" }} ·
+                  {{ saved.reverse ? "UA → EN" : "EN → UA" }}</span
+                >
+                <h2>Продовжити навчання?</h2>
+                <p>
+                  Пройдено {{ saved.completed }} з
+                  {{ saved.completed + saved.remaining.length }}
+                  карток
+                </p>
+                <button class="primary" (click)="begin()">
+                  Продовжити сесію
+                </button>
+                <button class="link" (click)="discard()">
+                  Завершити достроково
+                </button>
+              } @else {
+                <span class="label">НОВА СЕСІЯ</span>
+                <h2>Обери картки</h2>
+                <div class="row wrap">
+                  <button
+                    [class]="!practice ? 'on' : 'softChoice'"
+                    (click)="practice = false"
+                  >
+                    За графіком
+                  </button>
+                  <button
+                    [class]="practice ? 'on' : 'softChoice'"
+                    (click)="practice = true"
+                  >
+                    Вільна практика
+                  </button>
+                </div>
+                <p>
+                  {{
+                    practice
+                      ? "Будь-які картки без зміни графіка повторень."
+                      : "Лише картки,
+      які вже час повторити."
+                  }}
+                </p>
+                <label class="adaptive"><input type="checkbox" [(ngModel)]="adaptive" /> Спочатку слабкі слова</label>
+                <div class="settings">
+                  <label
+                    >Напрямок карток<select [(ngModel)]="reverse">
+                      <option [ngValue]="false">Англійська → українська</option>
+                      <option [ngValue]="true">Українська → англійська</option>
+                    </select></label
+                  >
+                  <label
+                    >Кількість карток<input
+                      type="number"
+                      min="1"
+                      max="500"
+                      [(ngModel)]="limit"
+                  /></label>
+                </div>
+                <b>Групи лексики</b>
+                <div class="row wrap space">
+                  <button
+                    [class]="!selected.length ? 'on' : 'softChoice'"
+                    (click)="selected = []"
+                  >
+                    Усі групи
+                  </button>
+                  @for (g of groups; track g.id) {
+                    <button
+                      [attr.aria-pressed]="selected.includes(g.id)"
+                      [class]="selected.includes(g.id) ? 'on' : 'softChoice'"
+                      (click)="toggleGroup(g.id)"
+                    >
+                      {{ selected.includes(g.id) ? "✓ " : "" }}{{ g.name }}
+                    </button>
+                  }
+                </div>
+                <p>Доступно карток · {{ eligible.length }}</p>
+                @if (!limit || limit < 1 || limit > 500 || limit % 1) {
+                  <p>Введи ціле число від 1 до 500.</p>
+                } @else if (eligible.length) {
+                  <button class="primary" [disabled]="busy" (click)="begin()">
+                    Почати ·
+                    {{ limit > eligible.length ? eligible.length : limit }}
+                  </button>
+                } @else {
+                  <p>Зміни групи або режим навчання.</p>
+                }
+              }
+            } @else if (current && session) {
+              <div class="row between wrap">
+                <b
+                  >{{ groupLabel(current.groupId) }} ·
+                  {{ reverse ? "UA → EN" : "EN → UA" }}</b
+                >
+                <small
+                  >{{ step + 1 }} / {{ step + session.remaining.length }}</small
+                >
+              </div>
+              <div class="track space">
+                <div
+                  class="fill"
+                  [style.width.%]="
+                    (100 * (step + 1)) / (step + session.remaining.length)
+                  "
+                ></div>
+              </div>
+              @if (practice) {
+                <small>Вільна практика · без зміни графіка</small>
+              }
+              <h2>{{ reverse ? current.translation : current.term }}</h2>
+              @if (shown) {
+                <h3>{{ reverse ? current.term : current.translation }}</h3>
+                <p>{{ current.example }}</p>
+                <p>Наскільки легко було пригадати відповідь?</p>
+                <div class="row wrap">
+                  @for (t of ratings; track t; let i = $index) {
+                    <button
+                      [class]="i === 2 ? 'primary' : 'on'"
+                      [disabled]="busy"
+                      (click)="rate(i + 1)"
+                    >
+                      {{ t }}
+                    </button>
+                  }
+                </div>
+              } @else {
+                <button
+                  class="primary"
+                  [disabled]="busy"
+                  (click)="shown = true"
+                >
+                  Показати переклад
+                </button>
+              }
+              <button class="link" [disabled]="busy" (click)="go(2)">
+                Зберегти й вийти
+              </button>
+            } @else {
+              <h2>Сесію завершено!</h2>
+              <p>Повторено карток · {{ step }}</p>
+              <button class="primary" (click)="go(0)" [disabled]="busy">
+                До огляду
+              </button>
+            }
+          </article>
+        } @else if (level === 4) {
+          <writing-study [groups]="groups" [words]="words" />
+        } @else if (level === 2) {
+          <context-study [level]="2" [words]="words" [groups]="groups" />
+        } @else {
+          <context-study [level]="3" [words]="words" [groups]="groups" />
+        }
+      }
+      @case (3) {
+        <h1>Аналітика</h1>
+        <skill-report #report [words]="words" [groups]="groups" />
+        <writing-study (evaluated)="report.load()" [analytics]="true" />
+        <context-study (evaluated)="report.load()" [level]="0" [words]="words" />
+        <div class="grid">
+          <article>
+            <h2>Оцінки за весь час</h2>
+            @for (t of ratings; track t; let i = $index) {
+              <p>{{ t }} · {{ frequency(i + 1) }}</p>
+              <div class="track">
+                <div
+                  class="fill"
+                  [style.width.%]="
+                    (100 * frequency(i + 1)) / (reviews.length || 1)
+                  "
+                ></div>
+              </div>
+            }
+          </article>
+          <ng-container *ngTemplateOutlet="chart" />
+          <article>
+            <h2>Історія повторень</h2>
+            <div class="history">
+              @for (r of reviews; track $index) {
+                <div class="row line">
+                  <div class="grow">
+                    <b>{{ term(r.wordId) }}</b><small
+                      >{{
+                        r.reverse === null
+                          ? "Напрямок невідомий"
+                          : r.reverse
+                            ? "UA → EN"
+                            : "EN →
+              UA"
+                      }}{{ r.practice ? " · Практика" : "" }}</small
+                    ><small>{{
+                      r.reviewedAt | date: "dd.MM.yyyy, HH:mm"
+                    }}</small>
+                  </div>
+                  {{ ratings[r.rating - 1] }}
+                </div>
+              } @empty {
+                <p>Тут з’являться результати першої сесії.</p>
+              }
+            </div>
+          </article>
+          <ng-container *ngTemplateOutlet="hardWords" />
+        </div>
+      }
+    }
+  }
+</main>
+<ng-template #chart>
+  @let data = week;
+  <article>
+    <div class="row between">
+      <h2>Активність</h2>
+      <small>За 7 днів</small>
+    </div>
+    <p>
+      Повторень · <b>{{ data.total }}</b>
+    </p>
+    <div class="chart">
+      @for (day of data.days; track day.label; let today = $last) {
+        <div
+          class="bar"
+          [class.today]="today"
+          [style.height.%]="(day.count * 80) / data.max"
+        >
+          <small>{{ day.count }}</small>
+        </div>
+      }
+    </div>
+    <div class="days">
+      @for (day of data.days; track day.label) {
+        <small>{{ day.label }}</small>
+      }
+    </div>
+  </article>
+</ng-template>
+<ng-template #hardWords>
+  <article>
+    <h2>Складні слова</h2>
+    <p><small>Кількість оцінок «Знову» та «Важко»</small></p>
+    @for (w of hard; track w.id) {
+      <button class="line" (click)="editWord(w)">
+        <div class="grow">
+          <b>{{ w.term }}</b><small>{{ w.translation }}</small>
+        </div>
+        <span class="tag">{{ w.misses }}</span>
+      </button>
+    } @empty {
+      <p>Поки немає слів із цими оцінками.</p>
+    }
+  </article>
+</ng-template>
+
+<dialog
+  #editor
+  aria-labelledby="dialog-title"
+  (cancel)="busy ? $event.preventDefault() : close()"
+>
+  <button
+    class="close"
+    aria-label="Закрити"
+    [disabled]="busy"
+    (click)="close()"
+  >
+    ✕
+  </button>
+  <h2 id="dialog-title">
+    {{
+      mode === "group"
+        ? "Група"
+        : mode === "import"
+          ? "Імпорт списку"
+          : "Словникова картка"
+    }}
+  </h2>
+  <form (ngSubmit)="save()">
+    <fieldset
+      [disabled]="busy"
+      style="border: 0; margin: 0; padding: 0; min-width: 0"
+    >
+      @if (deleting) {
+        <p class="space">
+          Видалити «{{ mode === "group" ? groupName : draft.term }}»? Цю дію
+          неможливо скасувати.
+        </p>
+        <div class="row wrap">
+          <button type="submit" class="danger" [disabled]="busy">
+            Підтвердити видалення
+          </button>
+          <button type="button" [disabled]="busy" (click)="deleting = false">
+            Скасувати
+          </button>
+        </div>
+      } @else {
+        @if (mode === "group") {
+          <label
+            >Назва<input name="name" required [(ngModel)]="groupName"
+          /></label>
+        } @else {
+          <label
+            >Група<select name="group" [(ngModel)]="draft.groupId">
+              @for (g of groups; track g.id) {
+                <option [ngValue]="g.id">{{ g.name }}</option>
+              }
+            </select></label
+          >
+          @if (mode === "import") {
+            <label
+              >Список слів (до 200 рядків)
+              <p>
+                Розділяй слово, переклад та необов’язковий приклад табуляцією
+                або тире з пробілами.
+              </p>
+              <textarea
+                name="items"
+                rows="7"
+                [(ngModel)]="pasted"
+                placeholder="take a break — зробити перерву — Let’s take a break."
+              ></textarea>
+            </label>
+          } @else {
+            <label
+              >Слово або вираз<input
+                name="term"
+                [readOnly]="busy"
+                required
+                [(ngModel)]="draft.term"
+            /></label>
+            <button
+              type="button"
+              class="soft"
+              [disabled]="busy || !draft.term.trim()"
+              (click)="fillWord()"
+            >
+              {{ busy ? "Зачекай…" : "Заповнити через AI" }}
+            </button>
+            @if (suggested) {
+              <p role="status">
+                Чернетка від Qwen4. Перевір переклад і приклади перед
+                збереженням.
+              </p>
+            }
+            <label
+              >Переклад<input
+                name="translation"
+                required
+                [(ngModel)]="draft.translation"
+            /></label>
+            <label
+              >Приклад у контексті<textarea
+                name="example"
+                [(ngModel)]="draft.example"
+              ></textarea>
+            </label>
+            <details [open]="suggested">
+              <summary>Приклади й мовні нотатки</summary>
+              <label
+                >Інші приклади · по одному на рядок<textarea
+                  name="extra"
+                  [(ngModel)]="draft.notes.examples"
+                ></textarea>
+              </label>
+              <label
+                >Транскрипція<input name="ipa" [(ngModel)]="draft.notes.ipa"
+              /></label>
+              <label
+                >Рівень<select name="cefr" [(ngModel)]="draft.notes.cefr">
+                  <option value="">Не вказано</option>
+                  @for (l of levels; track l) {
+                    <option>{{ l }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >Тип<input name="kind" [(ngModel)]="draft.notes.kind"
+              /></label>
+              <label
+                >Пояснення<textarea
+                  name="explanation"
+                  [(ngModel)]="draft.notes.explanation"
+                ></textarea>
+              </label>
+              <label
+                >Синоніми<input
+                  name="synonyms"
+                  [(ngModel)]="draft.notes.synonyms"
+              /></label>
+              <label
+                >Типові помилки<textarea
+                  name="mistakes"
+                  [(ngModel)]="draft.notes.mistakes"
+                ></textarea>
+              </label>
+            </details>
+            <label
+              >Допустимі відповіді через крапку з комою<input
+                name="alternatives"
+                [(ngModel)]="draft.alternatives"
+                maxlength="1000"
+                placeholder="Варіанти для пропусків"
+            /></label>
+            @if (editingId) {
+              <details>
+                <summary>Статистика слова</summary>
+                @for (st of stats; track st.label) {
+                  <section>
+                    <b>{{ st.label }}</b>
+                    <p>
+                      Спроб · {{ st.count }} · Добре або легко ·
+                      {{ st.correct }}
+                    </p>
+                    @if (st.last) {
+                      <small
+                        >Остання оцінка · {{ ratings[st.last.rating - 1] }} ·
+                        {{ st.last.reviewedAt | date: "dd.MM HH:mm" }}</small
+                      >
+                    }
+                    <p>
+                      Повторення ·
+                      {{
+                        st.ready
+                          ? "доступне зараз"
+                          : (st.due | date: "dd.MM.yyyy HH:mm")
+                      }}
+                    </p>
+                  </section>
+                }
+              </details>
+            }
+          }
+        }
+        <div class="row between wrap">
+          <button
+            type="submit"
+            class="primary"
+            [disabled]="
+              busy ||
+              (mode === 'group'
+                ? !groupName.trim()
+                : mode === 'import'
+                  ? !pasted.trim()
+                  : !draft.term.trim() || !draft.translation.trim())
+            "
+          >
+            {{ mode === "import" ? "Імпортувати" : "Зберегти" }}
+          </button>
+          @if (editingId) {
+            <button
+              type="button"
+              class="danger"
+              [disabled]="busy"
+              (click)="deleting = true"
+            >
+              Видалити
+            </button>
+          }
+        </div>
+      }
+      @if (error) {
+        <p role="alert">{{ error }}</p>
+      }
+    </fieldset>
+  </form>
+</dialog>

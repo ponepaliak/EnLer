@@ -1,0 +1,15 @@
+**/node_modules/
+**/.angular/
+**/dist/
+**/bin/
+**/obj/
+**/wwwroot/
+*.db
+*.db-*
+*.sqlite*
+*.log
+.vs/
+artifacts/
+
+*.db.backups/
+*.db.lock

@@ -1,0 +1,248 @@
+@if (analytics) {
+  <article class="space writing">
+    <span class="label">РІВЕНЬ 4</span>
+    <h2>Власні речення · {{ history.length }}</h2>
+    @if (history.length) {
+      <p>
+        Правильно без підказок / усі перевірки Qwen4. Оскаржені оцінки
+        виключено.
+      </p>
+      @for (s of stats; track s) {
+        <div class="line between">
+          <div class="grow">
+            <b>{{ s.term }}</b
+            ><small
+              >Підказки · {{ s.help }} · Самоперевірки · {{ s.self }}</small
+            >
+          </div>
+          <b>{{ s.total ? s.correct + " / " + s.total : "—" }}</b>
+        </div>
+      }
+      <h3 class="space">Історія відповідей</h3>
+      @for (r of history; track r.id) {
+        <details>
+          <summary>
+            {{ r.submitted | date: "dd.MM.yyyy HH:mm" }} · {{ r.answer }}
+          </summary>
+          <ng-container *ngTemplateOutlet="result; context: { $implicit: r }" />
+        </details>
+      }
+    } @else {
+      <p>Після першого речення тут з’являться результати за виразами.</p>
+    }
+  </article>
+} @else if (ready) {
+  <article class="writing space">
+    <span class="label">РІВЕНЬ 4 · ВЛАСНЕ РЕЧЕННЯ</span>
+    @if (current; as r) {
+      @if (!r.answer) {
+        <h2>Склади речення англійською</h2>
+        @if (r.situation) {
+          <div class="evaluation">{{ r.situation }}</div>
+        }
+        <p>
+          Використай вирази у природній формі. За потреби напиши два пов’язані
+          речення.
+        </p>
+        @for (t of r.targets; track t.id) {
+          <div class="line between">
+            <div class="grow">
+              <small>{{ t.group }}</small
+              ><b>{{ t.translation }}</b>
+            </div>
+            @if (hints.includes(t.id)) {
+              <span class="badge">{{ t.term }}</span>
+            } @else {
+              <button class="soft" (click)="reveal(t.id)" [disabled]="!!busy">
+                Підказка
+              </button>
+            }
+          </div>
+        }
+        <label
+          >Твоя відповідь
+          <textarea
+            name="sentence"
+            rows="4"
+            maxlength="2000"
+            placeholder="Write your sentence here…"
+            lang="en"
+            [readOnly]="!!busy"
+            [(ngModel)]="text"
+            (ngModelChange)="saveDraft()"
+          ></textarea>
+        </label>
+        <small
+          >Чернетка зберігається в цьому браузері · {{ text.length }} /
+          2000</small
+        >
+        <div class="row wrap space">
+          <button
+            class="primary"
+            [disabled]="!!busy || !text.trim()"
+            (click)="submit(r, true)"
+          >
+            Перевірити з Qwen4
+          </button>
+          <button
+            class="soft"
+            [disabled]="!!busy || !text.trim()"
+            (click)="submit(r, false)"
+          >
+            Самоперевірка
+          </button>
+          <button class="link" [disabled]="!!busy" (click)="discard(r)">
+            Змінити набір
+          </button>
+        </div>
+      } @else {
+        <ng-container *ngTemplateOutlet="result; context: { $implicit: r }" />
+        <div class="row wrap space">
+          <button class="primary" [disabled]="!!busy" (click)="reset()">
+            Нове завдання
+          </button>
+          <button class="soft" [disabled]="!!busy" (click)="begin(false, r.id)">
+            Повторити набір
+          </button>
+        </div>
+      }
+    } @else {
+      <h2>Від перекладу до власного речення</h2>
+      <p>
+        Добір враховує попередні помилки, підказки й час повторення. Результати
+        не змінюють графік карток.
+      </p>
+      <label class="adaptive"><input type="checkbox" [(ngModel)]="adaptive" /> Спочатку слабкі слова</label>
+      <h3>Кількість виразів</h3>
+      <div class="row wrap">
+        @for (n of [2, 3, 4]; track n) {
+          <button
+            [attr.aria-pressed]="size === n"
+            [class]="size === n ? 'on' : 'softChoice'"
+            (click)="size = n"
+          >
+            {{ n }}
+          </button>
+        }
+      </div>
+      <h3>Групи лексики</h3>
+      <div class="row wrap">
+        <button
+          [class]="!selected.length ? 'on' : 'softChoice'"
+          (click)="selected = []"
+        >
+          Усі групи
+        </button>
+        @for (g of groups; track g.id) {
+          <button
+            [attr.aria-pressed]="selected.includes(g.id)"
+            [class]="selected.includes(g.id) ? 'on' : 'softChoice'"
+            (click)="toggle(g.id)"
+          >
+            {{ g.name }}
+          </button>
+        }
+      </div>
+      @if (!enough) {
+        <p>Потрібно щонайменше дві групи та {{ size }} різні вирази.</p>
+      }
+      <div class="row wrap space">
+        <button
+          class="primary"
+          [disabled]="!!busy || !enough"
+          (click)="begin(true)"
+        >
+          Підібрати з Qwen4
+        </button>
+        <button class="soft" [disabled]="!!busy || !enough" (click)="begin()">
+          Почати без AI
+        </button>
+      </div>
+      <small
+        >Qwen4 добере сумісні вирази та ситуацію. Без AI придумай контекст
+        самостійно.</small
+      >
+    }
+  </article>
+}
+@if (busy || error || message) {
+  <article class="writing space" role="status">
+    {{ busy || error || message }}
+  </article>
+}
+<ng-template #result let-r>
+  @if (r.situation) {
+    <p>{{ r.situation }}</p>
+  }
+  <h3>Твоя відповідь</h3>
+  <p lang="en">{{ r.answer }}</p>
+  @if (r.feedback) {
+    <div class="evaluation">
+      <b>{{ r.disputed ? "Оцінку оскаржено" : "Розбір Qwen4" }}</b>
+      <div class="row wrap">
+        <span [class.success]="r.grammar"
+          >{{ r.grammar ? "✓" : "×" }} Граматика</span
+        >
+        <span [class.success]="r.natural"
+          >{{ r.natural ? "✓" : "×" }} Природність</span
+        >
+        <span [class.success]="r.context"
+          >{{ r.context ? "✓" : "×" }} Контекст</span
+        >
+      </div>
+      <p>{{ r.feedback }}</p>
+      <h3>Приклад відповіді</h3>
+      <p lang="en">{{ r.correction }}</p>
+      <button class="link" [disabled]="!!busy" (click)="action(r, 'dispute')">
+        {{ r.disputed ? "Повернути оцінку" : "Оскаржити оцінку" }}
+      </button>
+    </div>
+  } @else {
+    <p>Порівняй свою відповідь із прикладами й оціни кожен вираз.</p>
+    <button
+      class="soft space"
+      [disabled]="!!busy"
+      (click)="action(r, 'assess')"
+    >
+      Перевірити з Qwen4
+    </button>
+  }
+  @for (t of r.targets; track t.id) {
+    <section>
+      <small>{{ t.group }}{{ t.hint ? " · З підказкою" : "" }}</small>
+      <div class="row wrap between">
+        <b>{{ t.term }}</b>
+        @if (t.verdict) {
+          <span class="badge" [class.success]="t.verdict === 'Correct'">{{
+            labels[t.verdict]
+          }}</span>
+        }
+      </div>
+      <p>{{ t.translation }}</p>
+      @if (t.note) {
+        <p>{{ t.note }}</p>
+      }
+      @if (t.example) {
+        <p lang="en">{{ t.example }}</p>
+      }
+      @if (!r.feedback || r.disputed) {
+        <div class="row wrap">
+          <button
+            [disabled]="!!busy"
+            [class]="t.selfCheck === true ? 'on' : 'softChoice'"
+            (click)="action(r, 'self', { targetId: t.id, correct: true })"
+          >
+            Використано правильно
+          </button>
+          <button
+            [disabled]="!!busy"
+            [class]="t.selfCheck === false ? 'on' : 'softChoice'"
+            (click)="action(r, 'self', { targetId: t.id, correct: false })"
+          >
+            Ще потренувати
+          </button>
+        </div>
+      }
+    </section>
+  }
+</ng-template>

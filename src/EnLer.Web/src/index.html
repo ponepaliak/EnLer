@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <title>EnLer · Англійська</title>
+    <base href="/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#6547e6" />
+    <script src="/client.js"></script>
+    <script>
+      if (window.enlerPhone) {
+        window.addEventListener("beforeinstallprompt", event => {
+          event.preventDefault();
+          window.installRequest = event;
+        });
+        const link = document.createElement("link");
+        link.rel = "manifest";
+        link.href = "/manifest.webmanifest";
+        document.head.append(link);
+      }
+    </script>
+  </head>
+  <body>
+    <enler-app></enler-app>
+  </body>
+</html>

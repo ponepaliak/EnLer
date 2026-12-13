@@ -1,0 +1,272 @@
+@if (level === 0) {
+  <article class="space">
+    <h2>Вправи в контексті</h2>
+    @if (summary.length) {
+      <p>Висновки Qwen4 без оскаржених оцінок</p>
+      <div class="row wrap space">
+        @for (s of summary; track s.title) {
+          <span class="badge">{{ s.title }} · {{ s.n }}</span>
+        }
+      </div>
+    }
+    <p>Правильні відповіді без підказки серед усіх спроб</p>
+    @for (n of [2, 3]; track n) {
+      <div class="line between">
+        <b>{{ n === 2 ? "Вибір відповіді" : "Введення виразу" }}</b><span
+          >{{ count(n, true) }} / {{ count(n) }}</span
+        >
+      </div>
+    }
+    <details class="space">
+      <summary>Розбір спроб · {{ history.length }}</summary>
+      <div class="history">
+        @for (r of history; track r.id) {
+          <section>
+            <b>{{ word(r.wordId)?.term }} · {{ labels[r.result!] }}</b>
+            <p>{{ r.sentence }} · {{ r.answer || "Без відповіді" }}</p>
+            @if (r.assessment) {
+              <ng-container
+                *ngTemplateOutlet="assessment; context: { $implicit: r }"
+              />
+            }
+            <small
+              >{{ r.answeredAt | date: "dd.MM.yyyy HH:mm" }} · Рівень
+              {{ r.level }}{{ r.hint ? " · Підказка" : "" }}</small
+            >
+          </section>
+        } @empty {
+          <p>Поки немає спроб.</p>
+        }
+      </div>
+    </details>
+    @if (message) {
+      <p role="alert">{{ message }}</p>
+    }
+  </article>
+} @else {
+  <article class="study">
+    <span class="label"
+      >РІВЕНЬ {{ level }} ·
+      {{ level === 2 ? "ВИБІР ВІДПОВІДІ" : "ВВЕДЕННЯ ВИРАЗУ" }}</span
+    >
+    @if (message) {
+      <p role="status">{{ message }}</p>
+    }
+    @if (running) {
+      <p role="status">
+        Qwen4 готує серію · готово {{ prepared }}. Можна перейти до іншого
+        розділу.
+      </p>
+      <button class="link" (click)="stopPreparation()" [disabled]="busy">
+        Зупинити підготовку
+      </button>
+    }
+    @if (current; as item) {
+      @if (word(item.wordId); as w) {
+        <p>
+          {{
+            item.generated
+              ? "Qwen4 35B A3B · " + (item.difficulty || "")
+              : "Приклад зі словника"
+          }}
+          · Залишилось {{ queue.length }}
+        </p>
+        <h2>{{ item.sentence }}</h2>
+        @if (feedback) {
+          <h3 [class.success]="feedback.result === 'correct'">
+            {{ labels[feedback.result!] }}
+          </h3>
+          @if (feedback.result !== "correct" && feedback.answer) {
+            <p>Твоя відповідь · {{ feedback.answer }}</p>
+          }
+          <p>
+            <b>{{ w.term }}</b> — {{ w.translation }}
+          </p>
+          <p>{{ item.sentence.replace("___", w.term) }}</p>
+          @if (feedback.answer) {
+            <ng-container
+              *ngTemplateOutlet="assessment; context: { $implicit: feedback }"
+            />
+          }
+          <button class="primary" [disabled]="busy" (click)="next()">
+            {{ queue.length || running ? "Далі" : "До підсумку" }}
+          </button>
+        } @else {
+          @if (level === 2) {
+            <div class="answers">
+              @for (opt of item.options; track opt) {
+                <button class="on" [disabled]="busy" (click)="submit(opt)">
+                  {{ opt }}
+                </button>
+              }
+            </div>
+          } @else {
+            <form (ngSubmit)="submit(answer)">
+              <input
+                name="answer"
+                placeholder="Введи вираз англійською"
+                aria-label="Відповідь"
+                [(ngModel)]="answer"
+                maxlength="1000"
+                autocomplete="off"
+                required
+              />
+              <button class="primary" [disabled]="busy || !answer.trim()">
+                Перевірити
+              </button>
+            </form>
+          }
+          @if (hint) {
+            <p>Підказка · {{ w.translation }} · {{ w.term[0] }}…</p>
+          }
+          <div class="row wrap">
+            <button
+              class="link"
+              [disabled]="busy || hint"
+              (click)="revealHint(item.id)"
+            >
+              Підказка
+            </button>
+            <button class="link" [disabled]="busy" (click)="submit('')">
+              Не пам’ятаю
+            </button>
+            <button
+              class="link"
+              [disabled]="busy || running"
+              (click)="finish()"
+            >
+              Завершити серію
+            </button>
+          </div>
+        }
+      }
+    } @else if (running) {
+      <h2>Готуємо наступне речення…</h2>
+    } @else if (finished) {
+      <h2>Вправи завершено</h2>
+      <p>
+        На цьому рівні за весь час · {{ count(level, true) }} із
+        {{ count(level) }} правильних без підказки.
+      </p>
+      <button class="primary" (click)="finished = false">Нова серія</button>
+    } @else {
+      <h2>
+        {{
+          level === 2 ? "Обери вираз для пропуску" : "Відтвори пропущений вираз"
+        }}
+      </h2>
+      <div class="row wrap">
+        <button
+          [class]="!selected.length ? 'on' : 'softChoice'"
+          (click)="selected = []; aiId = 0"
+        >
+          Усі групи
+        </button>
+        @for (g of groups; track g.id) {
+          <button
+            [class]="selected.includes(g.id) ? 'on' : 'softChoice'"
+            (click)="toggle(g.id)"
+          >
+            {{ g.name }}
+          </button>
+        }
+      </div>
+      <div class="settings">
+        <label
+          >Добір слів<select [(ngModel)]="weak">
+            <option [ngValue]="false">Усі доступні</option>
+            <option [ngValue]="true">Помилки та підказки</option>
+          </select></label
+        >
+        <label class="adaptive"><input type="checkbox" [(ngModel)]="adaptive" /> Спочатку слабкі слова</label>
+        <label
+          >Кількість вправ<select [(ngModel)]="limit">
+            @for (n of [1, 5, 10, 20]; track n) {
+              <option [ngValue]="n">{{ n }}</option>
+            }
+          </select></label
+        >
+      </div>
+      <label class="row"
+        ><input type="checkbox" [(ngModel)]="autoCheck" /> Автоматично
+        пояснювати розбіжності через Qwen4</label
+      >
+      <button
+        class="primary"
+        [disabled]="busy || !available.length"
+        (click)="start()"
+      >
+        Почати вправи
+      </button>
+      <p>
+        Використовуються приклади з точним входженням виразу. Графік карток не
+        змінюється.
+      </p>
+      <section class="ai-panel">
+        <b>Нові контексти · Qwen4 35B A3B</b>
+        <label
+          >Складність<select [(ngModel)]="difficulty">
+            @for (l of levels; track l) {
+              <option>{{ l }}</option>
+            }
+          </select></label
+        >
+        <button
+          class="primary"
+          [disabled]="busy || !available.length"
+          (click)="prepare()"
+        >
+          Підготувати серію у фоні
+        </button>
+        <p>Або створи одне речення</p>
+        <select aria-label="Вираз для Qwen4" [(ngModel)]="aiId">
+          <option [ngValue]="0">Обери вираз</option>
+          @for (w of available; track w.id) {
+            <option [ngValue]="w.id">{{ w.term }} · {{ w.translation }}</option>
+          }
+        </select>
+        <button class="soft" [disabled]="busy || !aiId" (click)="start(true)">
+          Створити з Qwen4
+        </button>
+      </section>
+    }
+    @if (busy) {
+      <p role="status">Завантаження…</p>
+    }
+  </article>
+}
+<ng-template #assessment let-r>
+  @if (r.assessment; as a) {
+    <div class="evaluation">
+      <b
+        >{{ r.disputed ? "Оцінку оскаржено" : categories[a.category] }} ·
+        Qwen4</b
+      >
+      <div class="row wrap">
+        <span [class.success]="a.grammar"
+          >{{ a.grammar ? "✓" : "×" }} Граматика</span
+        >
+        <span [class.success]="a.context"
+          >{{ a.context ? "✓" : "×" }} Зміст</span
+        >
+        <span [class.success]="a.natural"
+          >{{ a.natural ? "✓" : "×" }} Природність</span
+        >
+        <span [class.success]="a.target"
+          >{{ a.target ? "✓" : "×" }} Цільовий вираз</span
+        >
+      </div>
+      <p>{{ a.explanation }}</p>
+      <p>
+        <b>{{ a.correction }}</b>
+      </p>
+      <button class="link" [disabled]="busy" (click)="review(r, true)">
+        {{ r.disputed ? "Повернути оцінку" : "Оскаржити оцінку" }}
+      </button>
+    </div>
+  } @else {
+    <button class="soft" [disabled]="busy" (click)="review(r)">
+      Перевірити з Qwen4
+    </button>
+  }
+</ng-template>
